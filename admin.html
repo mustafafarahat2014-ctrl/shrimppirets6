@@ -404,7 +404,32 @@ function bell(){
 function pItems(s){if(!s)return[];try{return typeof s==='string'?JSON.parse(s):s}catch(e){return[]}}
 function esc(s){if(!s)return'';var d=document.createElement('div');d.textContent=s;return d.innerHTML}
 function toast(m,t){var c=document.getElementById('tc'),e=document.createElement('div');e.className='tt '+t;e.textContent=m;c.appendChild(e);setTimeout(function(){e.style.opacity='0';e.style.transition='opacity .3s';setTimeout(function(){e.remove()},300)},3000)}
-function beep(){try{var c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;o.type='sine';g.gain.value=.2;o.start();g.gain.exponentialRampToValueAtTime(.01,c.currentTime+.4);o.stop(c.currentTime+.4)}catch(e){}}
+function beep(){
+  try{
+    var Ctx=window.AudioContext||window.webkitAudioContext;
+    var c=new Ctx();
+    var RINGS=4;          // عدد مرات الرنين (3 إلى 5)
+    var RING_GAP=0.55;    // المسافة بين كل رنة والتانية (ثانية)
+    var VOL=0.9;          // مستوى الصوت (0 إلى 1) - عالي
+    for(var i=0;i<RINGS;i++){
+      (function(idx){
+        var t0=c.currentTime+idx*RING_GAP;
+        // نغمة مزدوجة (شبه جرس) لكل رنة عشان تبقى أوضح وأعلى
+        [1046.5,1318.5].forEach(function(freq,j){
+          var o=c.createOscillator(),g=c.createGain();
+          o.connect(g);g.connect(c.destination);
+          o.frequency.value=freq;o.type='sine';
+          var start=t0+j*0.06;
+          g.gain.setValueAtTime(0.0001,start);
+          g.gain.exponentialRampToValueAtTime(VOL,start+0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001,start+0.35);
+          o.start(start);
+          o.stop(start+0.4);
+        });
+      })(i);
+    }
+  }catch(e){}
+}
 </script>
 </body>
 </html>
