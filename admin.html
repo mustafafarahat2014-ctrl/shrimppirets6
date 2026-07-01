@@ -237,6 +237,18 @@ button{font-family:inherit}
 
 <script>
 var sb=null,orders=[],selId=null,filter='all',sndOn=true,prevN=0;
+var audioCtx=null;
+function ensureAudio(){
+  try{
+    if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')audioCtx.resume();
+  }catch(e){}
+  return audioCtx;
+}
+// فتح قفل الصوت من أول ضغطة/لمسة على الصفحة (مطلوب من المتصفحات)
+['click','touchstart','keydown'].forEach(function(ev){
+  document.addEventListener(ev,function(){ensureAudio();},{passive:true});
+});
 var ST={pending:{l:'جديد',n:'confirmed',nl:'تأكيد الطلب →'},confirmed:{l:'مؤكد',n:'preparing',nl:'بدأ التحضير →'},preparing:{l:'قيد التحضير',n:'on_the_way',nl:'في الطريق →'},on_the_way:{l:'في الطريق',n:'delivered',nl:'تم التوصيل ✓'},delivered:{l:'تم التوصيل',n:null},cancelled:{l:'ملغي',n:null}};
 var PY={vodafone:'فودافون كاش',instapay:'إنستا باي',cash:'كاش عند الاستلام'};
 
@@ -280,7 +292,7 @@ function startApp(){
   document.getElementById('tabsBar').onclick=function(e){var t=e.target.closest('.tb');if(!t)return;filter=t.dataset.f;document.querySelectorAll('.tb').forEach(function(b){b.classList.remove('on')});t.classList.add('on');render()};
   // Header
   document.getElementById('refBtn').onclick=function(){load();loadStats()};
-  document.getElementById('sndBtn').onclick=function(){sndOn=!sndOn;this.textContent=sndOn?'🔔':'🔕';toast(sndOn?'تم تفعيل الصوت':'تم إيقاف الصوت','in')};
+  document.getElementById('sndBtn').onclick=function(){sndOn=!sndOn;this.textContent=sndOn?'🔔':'🔕';toast(sndOn?'تم تفعيل الصوت':'تم إيقاف الصوت','in');if(sndOn)beep()};
   document.getElementById('setBtn').onclick=function(){if(confirm('تغيير إعدادات الاتصال؟')){localStorage.removeItem('sp_cfg');location.reload()}};
 }
 
@@ -405,26 +417,33 @@ function pItems(s){if(!s)return[];try{return typeof s==='string'?JSON.parse(s):s
 function esc(s){if(!s)return'';var d=document.createElement('div');d.textContent=s;return d.innerHTML}
 function toast(m,t){var c=document.getElementById('tc'),e=document.createElement('div');e.className='tt '+t;e.textContent=m;c.appendChild(e);setTimeout(function(){e.style.opacity='0';e.style.transition='opacity .3s';setTimeout(function(){e.remove()},300)},3000)}
 function beep(){
+  var c=ensureAudio();
+  if(!c)return;
   try{
-    var Ctx=window.AudioContext||window.webkitAudioContext;
-    var c=new Ctx();
-    var RINGS=4;          // عدد مرات الرنين (3 إلى 5)
-    var RING_GAP=0.55;    // المسافة بين كل رنة والتانية (ثانية)
-    var VOL=0.9;          // مستوى الصوت (0 إلى 1) - عالي
+    var RINGS=5;         // عدد مرات الرنين (غيّرها لو عايز 3 أو 4)
+    var RING_GAP=0.65;   // المسافة بين كل رنة والتانية
+    var MASTER_VOL=1.4;  // مستوى الصوت العام (ممكن تزوده أكتر لو عايز أعلى)
+    // هرمونيات جرس حقيقي (تردد أساسي + نغمات فوقية بمستويات أقل)
+    var HARMONICS=[
+      {f:987.77, g:1.0},
+      {f:1975.5, g:0.55},
+      {f:2637.0, g:0.32},
+      {f:3951.1, g:0.18}
+    ];
     for(var i=0;i<RINGS;i++){
       (function(idx){
-        var t0=c.currentTime+idx*RING_GAP;
-        // نغمة مزدوجة (شبه جرس) لكل رنة عشان تبقى أوضح وأعلى
-        [1046.5,1318.5].forEach(function(freq,j){
+        var t0=c.currentTime+0.02+idx*RING_GAP;
+        HARMONICS.forEach(function(h){
           var o=c.createOscillator(),g=c.createGain();
           o.connect(g);g.connect(c.destination);
-          o.frequency.value=freq;o.type='sine';
-          var start=t0+j*0.06;
-          g.gain.setValueAtTime(0.0001,start);
-          g.gain.exponentialRampToValueAtTime(VOL,start+0.02);
-          g.gain.exponentialRampToValueAtTime(0.0001,start+0.35);
-          o.start(start);
-          o.stop(start+0.4);
+          o.type='sine';
+          o.frequency.value=h.f;
+          var peak=MASTER_VOL*h.g;
+          g.gain.setValueAtTime(0.0001,t0);
+          g.gain.exponentialRampToValueAtTime(peak,t0+0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001,t0+0.55);
+          o.start(t0);
+          o.stop(t0+0.6);
         });
       })(i);
     }
